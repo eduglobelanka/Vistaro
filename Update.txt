@@ -1,0 +1,79 @@
+We need to revise the current backend design before continuing.
+
+Issue:
+The previous StudentAvailability design is not suitable for this platform. This app is not hiring students by fixed weekdays or time slots. Students simply create a profile, mark themselves as available for work, search jobs, and apply. Also, verified shop owners should be able to search available students near their area and message/invite them through the platform.
+
+Therefore, detailed fields like DayOfWeek, TimeSlot, AvailableWeekdays, AvailableWeekends, MorningShift, NightShift are not needed for the MVP.
+
+Also, WorkType should not belong to ShopOwnerProfile. A shop owner may post many jobs, and each job can have a different work type. Therefore, WorkType belongs to JobPosting, not the shop owner profile.
+
+Required changes:
+
+1. Remove StudentAvailability entity and related code.
+Remove:
+- StudentAvailability entity
+- StudentAvailability DbSet
+- StudentAvailability configuration
+- Student availability endpoints
+- Student availability DTOs
+- Student availability services/repositories
+- Any relationship between StudentProfile and StudentAvailability
+
+2. Update StudentProfile.
+
+Keep:
+- FullName
+- Email
+- PhoneNumber
+- UniversityName
+- City
+- Postcode
+- VisaType
+- EmploymentPreference
+- RightToWorkShareCode
+- DateOfBirth
+- MaxHoursPerWeek
+- ConsentToShareProfile
+- CreatedAt
+- UpdatedAt
+- IsActive
+
+Add:
+- IsAvailableForWork
+- PreferredJobCategories
+- PreferredSearchRadius
+- ExpectedHourlyRate
+
+3. Update Student DTOs and validation.
+
+Update:
+- RegisterStudentDto
+- UpdateStudentProfileDto
+- StudentProfileResponseDto
+- FluentValidation rules
+- AutoMapper profiles
+- Student service logic
+- Student controller endpoints if needed
+
+4. Update ShopOwnerProfile.
+
+Remove:
+- WorkType
+
+Reason:
+WorkType belongs to JobPosting, not ShopOwnerProfile.
+
+5. Do NOT implement JobPosting now.
+Only prepare the profile design correctly.
+
+6. Create a new EF Core migration for these changes.
+
+7. Ensure the solution builds successfully.
+
+8. Do not implement messaging, employer student search, job posting, applications, or admin dashboard yet.
+
+After completing:
+- List all files changed.
+- Show migration name.
+- Explain what was removed and added.
+- Wait for my approval before continuing.

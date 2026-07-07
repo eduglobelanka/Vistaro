@@ -1,0 +1,50 @@
+Start Phase 9.
+
+Implement ONLY Messaging and Job Invitations.
+
+Requirements:
+- Verified shop owners can message available students.
+- Verified shop owners can send job invitations to students.
+- Students can reply to shop owners.
+- Students can accept or decline job invitations.
+- Do not implement notifications yet.
+- Do not implement admin dashboard yet.
+
+Create Message entity:
+- Id
+- SenderUserId
+- ReceiverUserId
+- StudentProfileId
+- ShopOwnerProfileId
+- RelatedJobPostingId nullable
+- MessageText
+- MessageType: GeneralMessage / JobInvitation
+- InvitationStatus: Pending / Accepted / Declined / None
+- IsRead
+- CreatedAt
+- UpdatedAt
+- IsActive
+
+Endpoints:
+POST /api/messages/send
+GET /api/messages/inbox
+GET /api/messages/conversation/{userId}
+PUT /api/messages/{id}/read
+PUT /api/messages/{id}/invitation-status
+
+Rules:
+- ShopOwner must be verified.
+- Student must have ConsentToShareProfile = true.
+- Student must have IsAvailableForWork = true.
+- Users can only view their own conversations.
+- Do not expose sensitive profile data.
+
+Create DTOs, validators, services, repositories, mappings, and migration.
+
+Ensure solution builds successfully.
+
+After finishing:
+- List files changed
+- Show migration name
+- Show endpoints added
+- Wait for my approval before continuing.

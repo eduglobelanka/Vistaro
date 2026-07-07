@@ -1,0 +1,453 @@
+Implement all remaining backend modules required to complete the MVP for the UK Job Finder platform.
+
+IMPORTANT:
+- Continue from the existing solution.
+- Do not redesign completed modules unless necessary.
+- Preserve existing architecture and coding standards.
+- Use ASP.NET Core 9 Web API.
+- Use SQL Server + Entity Framework Core.
+- Use Clean Architecture.
+- Ensure the solution builds successfully after each major module.
+- Apply EF Core migrations whenever database changes are made.
+- Do not remove or break existing functionality.
+
+=====================================================================
+PHASE 11
+MESSAGING & JOB INVITATIONS
+=====================================================================
+
+Implement a complete messaging system.
+
+Requirements:
+
+Verified Shop Owners can:
+- Search available students
+- Send messages
+- Send job invitations
+
+Students can:
+- View inbox
+- Reply to employers
+- Accept invitation
+- Decline invitation
+
+Create entities:
+
+Conversation
+- Id
+- StudentProfileId
+- ShopOwnerProfileId
+- CreatedAt
+- UpdatedAt
+
+Message
+- Id
+- ConversationId
+- SenderUserId
+- ReceiverUserId
+- Message
+- MessageType
+- IsRead
+- CreatedAt
+
+JobInvitation
+- Id
+- ConversationId
+- JobPostingId
+- Status
+- SentAt
+- RespondedAt
+
+Status:
+Pending
+Accepted
+Declined
+
+Endpoints:
+
+POST /api/messages/send
+
+GET /api/messages/inbox
+
+GET /api/messages/conversation/{conversationId}
+
+PUT /api/messages/read/{messageId}
+
+POST /api/job-invitations/send
+
+PUT /api/job-invitations/{id}/accept
+
+PUT /api/job-invitations/{id}/decline
+
+=====================================================================
+PHASE 12
+ADMIN MANAGEMENT
+=====================================================================
+
+Implement Admin Management.
+
+Admin can:
+
+Dashboard
+
+Total Students
+
+Total Shop Owners
+
+Verified Businesses
+
+Pending Businesses
+
+Active Jobs
+
+Applications
+
+Messages
+
+Recent Activities
+
+Manage Users
+
+View Students
+
+View Employers
+
+Deactivate users
+
+Activate users
+
+Delete users
+
+Manage Businesses
+
+Approve Business
+
+Reject Business
+
+View uploaded documents
+
+Add rejection comments
+
+Manage Jobs
+
+View all jobs
+
+Deactivate jobs
+
+Close jobs
+
+Delete jobs
+
+Manage Applications
+
+View applications
+
+Filter
+
+Search
+
+Statistics
+
+Audit Logs
+
+=====================================================================
+PHASE 13
+NOTIFICATIONS
+=====================================================================
+
+Implement Notification System.
+
+Create Notification entity.
+
+Notifications:
+
+Job Application Submitted
+
+Employer Received Application
+
+Application Accepted
+
+Application Rejected
+
+New Employer Message
+
+New Student Message
+
+Job Invitation Received
+
+Business Approved
+
+Business Rejected
+
+Support:
+
+In-App Notifications
+
+Email Service Interface
+
+Email Templates
+
+Notification Read Status
+
+=====================================================================
+PHASE 14
+AUDIT LOGGING
+=====================================================================
+
+Create AuditLog entity.
+
+Track:
+
+Login
+
+Logout
+
+Profile Update
+
+Job Created
+
+Job Updated
+
+Job Deleted
+
+Application Submitted
+
+Invitation Sent
+
+Admin Approval
+
+Admin Rejection
+
+User Activation
+
+User Deactivation
+
+Fields:
+
+Id
+
+UserId
+
+Action
+
+Entity
+
+EntityId
+
+Description
+
+IPAddress
+
+CreatedAt
+
+=====================================================================
+PHASE 15
+SEARCH IMPROVEMENTS
+=====================================================================
+
+Improve Search.
+
+Jobs
+
+Keyword
+
+City
+
+Postcode
+
+Category
+
+Salary
+
+Employment Type
+
+Distance
+
+Sorting
+
+Students
+
+City
+
+Postcode
+
+Radius
+
+University
+
+Visa Type
+
+Employment Preference
+
+Expected Salary
+
+Pagination
+
+Filtering
+
+Sorting
+
+=====================================================================
+PHASE 16
+SECURITY
+=====================================================================
+
+Review and improve security.
+
+Validate all DTOs
+
+Authorization review
+
+Role validation
+
+Prevent duplicate applications
+
+Prevent duplicate invitations
+
+Prevent duplicate conversations
+
+Secure uploads
+
+Rate limiting
+
+Error handling
+
+Central exception middleware
+
+Sensitive data protection
+
+=====================================================================
+PHASE 17
+PERFORMANCE
+=====================================================================
+
+Improve performance.
+
+AsNoTracking()
+
+Pagination
+
+Projection
+
+Indexes
+
+Caching where appropriate
+
+Remove N+1 queries
+
+Optimize EF Core queries
+
+=====================================================================
+PHASE 18
+API DOCUMENTATION
+=====================================================================
+
+Improve Swagger.
+
+Descriptions
+
+Response examples
+
+Request examples
+
+Authentication
+
+Error responses
+
+=====================================================================
+PHASE 19
+UNIT TESTS
+=====================================================================
+
+Create tests for:
+
+Authentication
+
+Student
+
+Employer
+
+Job Posting
+
+Job Search
+
+Applications
+
+Messaging
+
+Admin
+
+=====================================================================
+PHASE 20
+FINAL REVIEW
+=====================================================================
+
+Review the entire backend.
+
+Check:
+
+Folder Structure
+
+Naming Convention
+
+SOLID Principles
+
+Repository Pattern
+
+Dependency Injection
+
+Validation
+
+Logging
+
+Security
+
+Performance
+
+Code Duplication
+
+Database Design
+
+Relationships
+
+Migration History
+
+Unused Code
+
+Unused Packages
+
+Fix every issue found.
+
+=====================================================================
+FINAL DELIVERABLE
+=====================================================================
+
+When everything is complete provide:
+
+1. Folder Structure
+
+2. Database Diagram
+
+3. List of Tables
+
+4. Entity Relationships
+
+5. API Endpoint List
+
+6. Role Permissions Matrix
+
+7. Swagger Summary
+
+8. Remaining Future Features
+
+9. Production Deployment Checklist
+
+10. Security Checklist
+
+11. Performance Checklist
+
+12. Final Project Review Score
+
+Do not stop until every remaining module is complete.
+
+Ensure the solution builds successfully and all migrations are valid before finishing.

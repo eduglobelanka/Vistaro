@@ -1,0 +1,138 @@
+Start Phase 3.
+
+Implement ONLY the Student / Job Seeker module.
+
+Do NOT implement Shop Owner, Admin Dashboard, Job Posting, Job Search, or Applications yet.
+
+Requirements:
+
+1. Create the StudentProfile entity.
+
+Fields:
+- Id
+- UserId (FK to Identity User)
+- FullName
+- Email
+- PhoneNumber
+- UniversityName
+- City
+- Postcode
+- VisaType
+- EmploymentPreference (Part Time / Full Time)
+- RightToWorkShareCode
+- DateOfBirth
+- MaxHoursPerWeek
+- ConsentToShareProfile
+- IsProfileCompleted
+- CreatedAt
+- UpdatedAt
+- IsActive
+
+2. Work Availability
+
+Create a separate entity:
+
+StudentAvailability
+
+Fields:
+- Id
+- StudentProfileId
+- DayOfWeek
+- TimeSlot
+- IsAvailable
+
+Allow:
+- Weekdays
+- Weekends
+- Night Shift
+
+3. Create DTOs
+
+Create:
+- RegisterStudentDto
+- UpdateStudentProfileDto
+- StudentProfileResponseDto
+
+4. Validation
+
+Use FluentValidation.
+
+Validate:
+- Email
+- Phone Number
+- UK postcode
+- Required fields
+- Max working hours
+- Date of birth
+- Share code format (if supplied)
+
+5. Repository Layer
+
+Create repository interfaces and implementations.
+
+6. Service Layer
+
+Business logic only.
+
+7. API Endpoints
+
+POST /api/student/profile
+
+GET /api/student/profile
+
+PUT /api/student/profile
+
+DELETE /api/student/profile
+
+GET /api/student/availability
+
+PUT /api/student/availability
+
+8. Authorization
+
+Only authenticated Student users can access these endpoints.
+
+Admins may view profiles but cannot modify them.
+
+Shop Owners cannot access Student profile APIs.
+
+9. Entity Framework
+
+Create migrations.
+
+Configure relationships.
+
+Use SQL Server.
+
+10. AutoMapper
+
+Configure mapping profiles.
+
+11. Error Handling
+
+Use standardized API responses.
+
+12. Swagger
+
+Document all endpoints.
+
+13. Security
+
+Never expose RightToWorkShareCode in public responses.
+
+Encrypt or securely protect sensitive fields where appropriate.
+
+Do NOT implement:
+- Shop Owner
+- Business Verification
+- Job Posting
+- Applications
+- Notifications
+
+Only complete the Student module.
+
+When finished:
+- Ensure the solution builds successfully.
+- Apply migrations.
+- Generate a summary of all files created or modified.
+- Wait for my approval before continuing to Phase 4.

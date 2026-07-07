@@ -1,0 +1,72 @@
+Start Phase 4.
+
+Implement ONLY the Shop Owner / Employer Profile module.
+
+Important design update:
+Do NOT include WorkType in ShopOwnerProfile.
+WorkType belongs to JobPosting, not the employer profile.
+
+Create ShopOwnerProfile with:
+- Id
+- UserId
+- FullName
+- Email
+- PhoneNumber
+- ShopName
+- BusinessType
+- ShopAddress
+- City
+- Postcode
+- PremisesLicenceNumber nullable
+- BusinessVerificationStatus: Pending / Approved / Rejected
+- ConsentToFollowUkEmploymentLaw
+- IsProfileCompleted
+- CreatedAt
+- UpdatedAt
+- IsActive
+
+Create BusinessDocument entity:
+- Id
+- ShopOwnerProfileId
+- FileName
+- OriginalFileName
+- FilePath
+- ContentType
+- FileSize
+- UploadedAt
+- VerificationStatus: Pending / Approved / Rejected
+- AdminComment
+- IsActive
+
+Business document upload rules:
+- Allow PDF, JPG, JPEG, PNG only
+- Max file size 5MB
+- Store files securely
+- Do not expose physical file path in API response
+
+Create DTOs, validators, services, repositories, mappings, and controllers.
+
+Endpoints:
+POST /api/shop-owner/profile
+GET /api/shop-owner/profile
+PUT /api/shop-owner/profile
+DELETE /api/shop-owner/profile
+
+POST /api/shop-owner/business-documents
+GET /api/shop-owner/business-documents
+DELETE /api/shop-owner/business-documents/{id}
+
+Authorization:
+Only ShopOwner role can create/update/delete own profile and documents.
+Admin can view later, but do not implement admin approval in this phase.
+Students cannot access these endpoints.
+
+Create and apply EF Core migration.
+Ensure solution builds successfully.
+Do not implement job posting, applications, student search, messaging, or admin dashboard yet.
+
+After finishing:
+- List files changed
+- Show migration name
+- Show endpoints added
+- Wait for my approval before continuing.

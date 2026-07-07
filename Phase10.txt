@@ -1,0 +1,51 @@
+Start Phase 10.
+
+Implement ONLY Admin Dashboard and Management APIs.
+
+Requirements:
+- Admin can view and manage users.
+- Admin can approve/reject shop owners.
+- Admin can verify/reject business documents.
+- Admin can manage job posts.
+- Admin can view applications.
+- Admin can view messages for moderation only if needed.
+
+Admin endpoints:
+GET /api/admin/dashboard/stats
+
+GET /api/admin/users
+GET /api/admin/users/{id}
+PUT /api/admin/users/{id}/activate
+PUT /api/admin/users/{id}/deactivate
+
+GET /api/admin/shop-owners
+GET /api/admin/shop-owners/{id}
+PUT /api/admin/shop-owners/{id}/approve
+PUT /api/admin/shop-owners/{id}/reject
+
+GET /api/admin/business-documents
+PUT /api/admin/business-documents/{id}/approve
+PUT /api/admin/business-documents/{id}/reject
+
+GET /api/admin/job-postings
+PUT /api/admin/job-postings/{id}/approve
+PUT /api/admin/job-postings/{id}/close
+PUT /api/admin/job-postings/{id}/deactivate
+
+GET /api/admin/job-applications
+
+Rules:
+- Only Admin role can access these endpoints.
+- Admin actions should update audit fields.
+- Rejection should allow AdminComment.
+- Do not expose sensitive fields such as RightToWorkShareCode.
+- Use pagination and filtering.
+- Ensure solution builds successfully.
+
+Create DTOs, validators, services, repositories, mappings, and migration if needed.
+
+After finishing:
+- List files changed
+- Show endpoints added
+- Show migration name if created
+- Wait for my approval before continuing.

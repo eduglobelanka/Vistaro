@@ -1,0 +1,51 @@
+Start Phase 8.
+
+Implement ONLY Employer Search for Available Students.
+
+Requirements:
+- Only verified/approved ShopOwner users can search students.
+- Shop owners can search students who are available for work.
+- Students must have ConsentToShareProfile = true.
+- Students must have IsAvailableForWork = true.
+- Do not expose sensitive data such as RightToWorkShareCode.
+- Do not implement messaging yet.
+
+Search filters:
+- City
+- Postcode
+- PreferredJobCategory
+- EmploymentPreference
+- MaxHoursPerWeek
+- PreferredSearchRadius
+- VisaType
+
+Create endpoint:
+GET /api/employer/students/search
+
+Create response DTO:
+AvailableStudentSearchResultDto
+
+Response should include only:
+- StudentProfileId
+- FullName
+- UniversityName
+- City
+- Postcode
+- EmploymentPreference
+- MaxHoursPerWeek
+- PreferredJobCategories
+- ExpectedHourlyRate
+- IsAvailableForWork
+
+Rules:
+- ShopOwner must be approved before accessing this endpoint.
+- Student users cannot access this endpoint.
+- Admin access not needed yet.
+- Use pagination and sorting.
+
+Ensure solution builds successfully.
+
+After finishing:
+- List files changed
+- Show endpoint added
+- Wait for my approval before continuing.

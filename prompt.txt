@@ -1,0 +1,138 @@
+You are a senior ASP.NET Core 10 backend architect and developer.
+
+I want to build a UK-based job-finding backend application for students, job seekers, shop owners, and admins.
+
+Tech stack:
+- ASP.NET Core 10 Web API
+- C#
+- SQL Server
+- Entity Framework Core
+- SSMS for database management
+- Role-based authentication and authorization
+- JWT authentication
+- Clean Architecture or layered architecture
+
+IMPORTANT:
+Do not write code immediately.
+First analyze the full idea.
+Create a complete backend development plan.
+Then break the work into phases.
+After planning, wait for my approval before implementing each phase.
+
+Application idea:
+The platform helps students and job seekers find available jobs near their city or postcode. Shop owners can create business accounts, post job openings, and find suitable job seekers. Admin users can manage all users, businesses, job posts, documents, and approvals.
+
+User roles:
+1. Admin
+2. Job Seeker / Student
+3. Shop Owner / Employer
+
+Core modules to plan:
+1. Authentication and authorization
+2. Role-based user registration
+3. Job seeker profile management
+4. Shop owner / business profile management
+5. Business verification
+6. Job posting system
+7. Job search by city, postcode, availability, job type, and work type
+8. Job application system
+9. Admin dashboard APIs
+10. Document upload system
+11. Consent and compliance tracking
+12. SQL Server database design
+13. API endpoint structure
+14. Security, validation, and audit logs
+
+Job seeker registration fields:
+- Full name
+- Email
+- Phone number
+- University name
+- City
+- Postcode
+- Visa / work status:
+  - Student visa
+  - Graduate visa
+  - Other visa
+  - Needs right-to-work verification
+  - Prefer not to say until verified
+- Employment preference:
+  - Part-time
+  - Full-time
+- Right-to-work share code
+- Date of birth
+- Work availability:
+  - Weekdays
+  - Weekends
+  - Night shifts
+- Maximum allowed working hours per week
+- Consent checkbox:
+  “I agree that my details can be shared with verified employers for job-matching and right-to-work verification purposes.”
+
+Shop owner registration fields:
+- Full name
+- Email
+- Phone number
+- Shop name
+- Shop address
+- City
+- Postcode
+- Premises licence number
+- Work type:
+  - Immediate
+  - Short-term
+  - Long-term
+- Proof of business document upload
+- Consent checkbox:
+  “I agree to follow UK employment law, right-to-work checks, and fair recruitment practices.”
+
+Admin capabilities:
+- View all users
+- Approve or reject shop owner accounts
+- Verify uploaded business documents
+- Manage job seeker accounts
+- Manage job posts
+- Suspend or delete users
+- View applications
+- View audit logs
+- Manage platform settings
+
+Planning requirements:
+First provide:
+1. Recommended backend architecture
+2. Folder structure
+3. Database tables and relationships
+4. Entity list
+5. DTO list
+6. API endpoint list
+7. Authentication and role authorization flow
+8. Step-by-step development order
+9. Security considerations
+10. Validation rules
+11. File upload strategy
+12. Admin approval workflow
+
+Development order should be:
+Phase 1: Project setup and architecture
+Phase 2: Authentication and JWT
+Phase 3: Role-based registration
+Phase 4: Job seeker profile
+Phase 5: Shop owner profile and document upload
+Phase 6: Admin approval system
+Phase 7: Job posting
+Phase 8: Job search and filtering
+Phase 9: Job applications
+Phase 10: Notifications and audit logs
+Phase 11: Testing and final cleanup
+
+Rules:
+- Do not overcomplicate the first version.
+- Build it as an MVP first.
+- Use clean, scalable, professional code.
+- Use SQL Server with Entity Framework Core migrations.
+- Every table should include CreatedAt, UpdatedAt, and IsActive where suitable.
+- Sensitive fields must be protected.
+- Do not expose right-to-work share code publicly.
+- Employers should only see job seeker details after proper consent and admin/business verification.
+- Ask before making large architectural decisions.
+- After the plan, wait for my command: “Start Phase 1”.

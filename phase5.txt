@@ -1,0 +1,60 @@
+Start Phase 5.
+
+Implement ONLY the Job Posting module.
+
+Requirements:
+- Only approved/verified ShopOwner users can create job posts.
+- Students cannot create job posts.
+- Admin management is not needed yet.
+
+Create JobPosting entity:
+- Id
+- ShopOwnerProfileId
+- JobTitle
+- Description
+- JobCategory
+- EmploymentType: PartTime / FullTime / Both
+- ContractType: Immediate / Temporary / Permanent
+- SalaryType: Hourly / Daily / Weekly / Monthly
+- SalaryAmount
+- HoursPerWeek
+- Location
+- City
+- Postcode
+- StartDate
+- ExpiryDate
+- Status: Draft / Published / Closed
+- CreatedAt
+- UpdatedAt
+- IsActive
+
+Create:
+- DTOs
+- Validators
+- Repository
+- Service
+- AutoMapper profile
+- Controller
+
+Endpoints:
+POST /api/job-postings
+GET /api/job-postings/my
+GET /api/job-postings/{id}
+PUT /api/job-postings/{id}
+DELETE /api/job-postings/{id}
+
+Rules:
+- ShopOwner can only manage their own job posts.
+- Only verified shop owners can publish jobs.
+- Do not implement student job search yet.
+- Do not implement applications yet.
+- Do not implement messaging yet.
+
+Create and apply EF Core migration.
+Ensure the solution builds successfully.
+
+After finishing:
+- List all files changed
+- Show migration name
+- Show endpoints added
+- Wait for my approval before continuing.

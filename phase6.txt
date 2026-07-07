@@ -1,0 +1,51 @@
+Start Phase 6.
+
+Implement ONLY Student Job Search.
+
+Requirements:
+- Students can view published active jobs.
+- Students can search/filter jobs.
+- Shop owners can still manage only their own jobs.
+- Do not implement applications yet.
+- Do not implement messaging yet.
+
+Search filters:
+- Keyword
+- JobCategory
+- EmploymentType
+- ContractType
+- City
+- Postcode
+- MinSalary
+- MaxSalary
+- HoursPerWeek
+- StartDate
+- Published jobs only
+
+Create endpoint:
+GET /api/jobs/search
+
+Create response DTO:
+JobSearchResultDto
+
+Rules:
+- Only return jobs where Status = Published and IsActive = true.
+- Do not expose employer sensitive data.
+- Include basic shop info only:
+  ShopName, BusinessType, City, Postcode
+
+Add pagination:
+- pageNumber
+- pageSize
+
+Add sorting:
+- newest
+- salaryHighToLow
+- salaryLowToHigh
+
+Ensure solution builds successfully.
+
+After finishing:
+- List files changed
+- Show endpoints added
+- Wait for my approval before continuing.

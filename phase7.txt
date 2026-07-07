@@ -1,0 +1,45 @@
+Start Phase 7.
+
+Implement ONLY the Student Job Application module.
+
+Requirements:
+- Students can apply for published active jobs.
+- Students can withdraw their applications.
+- Students can view their own applications.
+- Shop owners can view applications only for their own job posts.
+- Do not implement messaging yet.
+- Do not implement employer student search yet.
+
+Create JobApplication entity:
+- Id
+- JobPostingId
+- StudentProfileId
+- CoverMessage nullable
+- Status: Pending / Shortlisted / Accepted / Rejected / Withdrawn
+- AppliedAt
+- UpdatedAt
+- IsActive
+
+Rules:
+- A student cannot apply to the same job twice.
+- A student can only apply if their profile is completed.
+- A student can only apply to Published and Active jobs.
+- Shop owner can only update application status for their own job posts.
+- Student can only withdraw their own application.
+
+Create endpoints:
+POST /api/job-applications/{jobPostingId}/apply
+GET /api/job-applications/my
+GET /api/job-applications/employer
+PUT /api/job-applications/{id}/status
+PUT /api/job-applications/{id}/withdraw
+
+Create DTOs, validators, services, repositories, mappings, and migration.
+
+Ensure the solution builds successfully.
+
+After finishing:
+- List files changed
+- Show migration name
+- Show endpoints added
+- Wait for my approval before continuing.
