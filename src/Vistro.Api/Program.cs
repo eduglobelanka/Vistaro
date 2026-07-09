@@ -4,6 +4,8 @@ using Vistro.Application.Interfaces.Authentication;
 using Vistro.Api.Middleware;
 using Vistro.Application;
 using Vistro.Infrastructure;
+using Vistro.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -57,13 +59,20 @@ using (var scope = app.Services.CreateScope())
 {
     try
     {
+        var context = scope.ServiceProvider.GetRequiredService<VistroDbContext>();
+        await context.Database.MigrateAsync();
+
         var seeder = scope.ServiceProvider.GetRequiredService<IIdentitySeeder>();
         await seeder.SeedAsync(CancellationToken.None);
     }
-    catch (Exception ex) when (app.Environment.IsProduction())
+    catch (Exception ex)
     {
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "Identity seeding failed during startup. Continuing because the app is running in Production.");
+        logger.LogError(ex, "An error occurred during database migration or identity seeding.");
+        if (!app.Environment.IsProduction())
+        {
+            throw;
+        }
     }
 }
 
