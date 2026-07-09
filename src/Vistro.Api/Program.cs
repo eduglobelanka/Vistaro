@@ -46,13 +46,21 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
-    var seeder = scope.ServiceProvider.GetRequiredService<IIdentitySeeder>();
-    await seeder.SeedAsync(CancellationToken.None);
+    try
+    {
+        var seeder = scope.ServiceProvider.GetRequiredService<IIdentitySeeder>();
+        await seeder.SeedAsync(CancellationToken.None);
+    }
+    catch (Exception ex) when (app.Environment.IsProduction())
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "Identity seeding failed during startup. Continuing because the app is running in Production.");
+    }
 }
 
 app.UseMiddleware<ApiExceptionMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
 {
     app.UseSwagger();
     app.UseSwaggerUI();

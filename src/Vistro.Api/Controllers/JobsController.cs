@@ -13,6 +13,7 @@ namespace Vistro.Api.Controllers;
 public sealed class JobsController(IJobSearchService jobSearchService) : ControllerBase
 {
     [HttpGet("search")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<JobSearchResponseDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<JobSearchResponseDto>>> Search(
         [FromQuery] JobSearchRequestDto request,

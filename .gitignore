@@ -11,6 +11,9 @@ obj/
 .dotnet10/
 .nuget/
 .tools/
+artifacts/
+**/PublishProfiles/
+**/dotnet-tools.json
 *.log
 
 appsettings.Development.json
