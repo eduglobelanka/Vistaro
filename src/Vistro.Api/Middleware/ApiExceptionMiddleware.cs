@@ -5,7 +5,10 @@ using Vistro.Application.Common;
 
 namespace Vistro.Api.Middleware;
 
-public sealed class ApiExceptionMiddleware(RequestDelegate next)
+public sealed class ApiExceptionMiddleware(
+    RequestDelegate next,
+    ILogger<ApiExceptionMiddleware> logger,
+    IWebHostEnvironment environment)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -28,6 +31,14 @@ public sealed class ApiExceptionMiddleware(RequestDelegate next)
         catch (InvalidOperationException exception)
         {
             await WriteErrorAsync(context, HttpStatusCode.BadRequest, exception.Message);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Unhandled API exception.");
+            var message = environment.IsProduction()
+                ? exception.Message
+                : "An unexpected error occurred.";
+            await WriteErrorAsync(context, HttpStatusCode.InternalServerError, message);
         }
     }
 
