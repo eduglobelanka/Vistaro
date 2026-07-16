@@ -2,6 +2,7 @@ using AutoMapper;
 using FluentValidation;
 using Vistro.Application.DTOs.Messages;
 using Vistro.Application.Interfaces.AuditLogs;
+using Vistro.Application.Interfaces.JobApplications;
 using Vistro.Application.Interfaces.JobPostings;
 using Vistro.Application.Interfaces.Messages;
 using Vistro.Application.Interfaces.Notifications;
@@ -14,6 +15,7 @@ namespace Vistro.Application.Services.Messages;
 
 public sealed class MessageService(
     IMessageRepository messageRepository,
+    IJobApplicationRepository jobApplicationRepository,
     IStudentProfileRepository studentProfileRepository,
     IShopOwnerProfileRepository shopOwnerProfileRepository,
     IJobPostingRepository jobPostingRepository,
@@ -32,25 +34,68 @@ public sealed class MessageService(
     {
         await sendValidator.ValidateAndThrowAsync(request, cancellationToken);
 
-        if (await shopOwnerProfileRepository.GetByUserIdAsync(senderUserId, cancellationToken) is not null)
+        if (request.JobApplicationId == Guid.Empty)
         {
-            return await SendFromShopOwnerAsync(senderUserId, request, cancellationToken);
+            throw new InvalidOperationException("JobApplicationId is required. All messages must go through Vistaro Admin moderation.");
         }
 
-        if (await studentProfileRepository.GetByUserIdAsync(senderUserId, cancellationToken) is not null)
+        var application = await jobApplicationRepository.GetActiveByIdAsync(request.JobApplicationId, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+        var senderIsStudent = application.StudentProfile.UserId == senderUserId;
+        var senderIsEmployer = application.JobPosting.ShopOwnerProfile.UserId == senderUserId;
+        if (!senderIsStudent && !senderIsEmployer)
         {
-            return await SendFromStudentAsync(senderUserId, request, cancellationToken);
+            throw new UnauthorizedAccessException("User is not allowed to send messages for this application.");
         }
 
-        throw new UnauthorizedAccessException("User is not allowed to send messages.");
+        if (application.AdminReviewStatus != AdminReviewStatus.ApprovedForEmployer)
+        {
+            throw new InvalidOperationException("Messages are only allowed after Admin approves the application for employer review.");
+        }
+
+        var moderatedMessage = new ModeratedMessage
+        {
+            Id = Guid.NewGuid(),
+            JobApplicationId = application.Id,
+            SenderUserId = senderUserId,
+            ReceiverUserId = senderIsStudent ? application.JobPosting.ShopOwnerProfile.UserId : application.StudentProfile.UserId,
+            MessageText = request.MessageText.Trim(),
+            ModerationStatus = ModerationStatus.Pending,
+            CreatedAt = DateTime.UtcNow,
+            IsActive = true
+        };
+
+        await jobApplicationRepository.AddModeratedMessageAsync(moderatedMessage, cancellationToken);
+        await auditLogService.LogAsync(senderUserId, "ModeratedMessageSubmitted", nameof(ModeratedMessage), moderatedMessage.Id.ToString(), "Message submitted for Admin moderation.", null, cancellationToken);
+        await jobApplicationRepository.SaveChangesAsync(cancellationToken);
+
+        return new MessageResponseDto
+        {
+            Id = moderatedMessage.Id,
+            SenderUserId = moderatedMessage.SenderUserId,
+            ReceiverUserId = moderatedMessage.ReceiverUserId,
+            StudentProfileId = application.StudentProfileId,
+            ShopOwnerProfileId = application.JobPosting.ShopOwnerProfileId,
+            RelatedJobPostingId = application.JobPostingId,
+            MessageText = moderatedMessage.MessageText,
+            MessageType = MessageType.GeneralMessage,
+            InvitationStatus = InvitationStatus.None,
+            IsRead = false,
+            CreatedAt = moderatedMessage.CreatedAt,
+            StudentFullName = $"Candidate {application.StudentProfileId.ToString()[..8].ToUpperInvariant()}",
+            ShopName = application.JobPosting.ShopOwnerProfile.ShopName,
+            RelatedJobTitle = application.JobPosting.JobTitle,
+            JobApplicationId = application.Id,
+            ModerationStatus = moderatedMessage.ModerationStatus
+        };
     }
 
     public async Task<IReadOnlyCollection<MessageResponseDto>> GetInboxAsync(
         string userId,
         CancellationToken cancellationToken)
     {
-        var messages = await messageRepository.GetInboxAsync(userId, cancellationToken);
-        return mapper.Map<IReadOnlyCollection<MessageResponseDto>>(messages);
+        var messages = await jobApplicationRepository.GetApprovedMessagesForUserAsync(userId, cancellationToken);
+        return messages.Select(ToMessageResponse).ToArray();
     }
 
     public async Task<IReadOnlyCollection<MessageResponseDto>> GetConversationAsync(
@@ -58,13 +103,15 @@ public sealed class MessageService(
         string otherUserId,
         CancellationToken cancellationToken)
     {
-        if (!await messageRepository.ConversationExistsAsync(currentUserId, otherUserId, cancellationToken))
-        {
-            throw new InvalidOperationException("Conversation was not found.");
-        }
+        var messages = await jobApplicationRepository.GetApprovedMessagesForUserAsync(currentUserId, cancellationToken);
+        var conversationMessages = messages
+            .Where(message => 
+                (message.SenderUserId == currentUserId && message.ReceiverUserId == otherUserId)
+                || (message.SenderUserId == otherUserId && message.ReceiverUserId == currentUserId))
+            .OrderBy(message => message.CreatedAt)
+            .ToList();
 
-        var messages = await messageRepository.GetConversationAsync(currentUserId, otherUserId, cancellationToken);
-        return mapper.Map<IReadOnlyCollection<MessageResponseDto>>(messages);
+        return conversationMessages.Select(ToMessageResponse).ToArray();
     }
 
     public async Task<IReadOnlyCollection<MessageResponseDto>> GetConversationByIdAsync(
@@ -146,82 +193,7 @@ public sealed class MessageService(
         CancellationToken cancellationToken)
     {
         await jobInvitationValidator.ValidateAndThrowAsync(request, cancellationToken);
-
-        var shopOwnerProfile = await shopOwnerProfileRepository.GetByUserIdAsync(shopOwnerUserId, cancellationToken)
-            ?? throw new InvalidOperationException("Shop owner profile was not found.");
-        EnsureVerifiedShopOwner(shopOwnerProfile);
-
-        var studentProfile = await studentProfileRepository.GetByIdAsync(request.StudentProfileId, cancellationToken)
-            ?? throw new InvalidOperationException("Student profile was not found.");
-        EnsureStudentCanReceiveMessages(studentProfile);
-
-        var jobPosting = await jobPostingRepository.GetPublishedActiveByIdForShopOwnerAsync(
-                request.JobPostingId,
-                shopOwnerProfile.Id,
-                cancellationToken)
-            ?? throw new InvalidOperationException("Published active job posting was not found for this shop owner.");
-
-        var conversation = await GetOrCreateConversationAsync(studentProfile.Id, shopOwnerProfile.Id, cancellationToken);
-        if (await messageRepository.PendingInvitationExistsAsync(conversation.Id, jobPosting.Id, cancellationToken))
-        {
-            throw new InvalidOperationException("A pending invitation already exists for this job and student.");
-        }
-
-        var invitation = new JobInvitation
-        {
-            Id = Guid.NewGuid(),
-            ConversationId = conversation.Id,
-            JobPostingId = jobPosting.Id,
-            Status = InvitationStatus.Pending,
-            SentAt = DateTime.UtcNow,
-            IsActive = true
-        };
-
-        var message = new Message
-        {
-            Id = Guid.NewGuid(),
-            ConversationId = conversation.Id,
-            SenderUserId = shopOwnerUserId,
-            ReceiverUserId = studentProfile.UserId,
-            StudentProfileId = studentProfile.Id,
-            ShopOwnerProfileId = shopOwnerProfile.Id,
-            RelatedJobPostingId = jobPosting.Id,
-            MessageText = request.MessageText.Trim(),
-            MessageType = MessageType.JobInvitation,
-            InvitationStatus = InvitationStatus.Pending,
-            IsRead = false,
-            CreatedAt = DateTime.UtcNow,
-            IsActive = true
-        };
-
-        await messageRepository.AddJobInvitationAsync(invitation, cancellationToken);
-        await messageRepository.AddAsync(message, cancellationToken);
-        await notificationService.CreateAsync(
-            studentProfile.UserId,
-            "Job invitation received",
-            $"You received an invitation for {jobPosting.JobTitle}.",
-            "JobInvitationReceived",
-            cancellationToken);
-        await auditLogService.LogAsync(
-            shopOwnerUserId,
-            "InvitationSent",
-            nameof(JobInvitation),
-            invitation.Id.ToString(),
-            $"Invitation sent for job {jobPosting.Id} to student {studentProfile.Id}.",
-            null,
-            cancellationToken);
-        await messageRepository.SaveChangesAsync(cancellationToken);
-
-        return new JobInvitationResponseDto
-        {
-            Id = invitation.Id,
-            ConversationId = invitation.ConversationId,
-            JobPostingId = invitation.JobPostingId,
-            JobTitle = jobPosting.JobTitle,
-            Status = invitation.Status,
-            SentAt = invitation.SentAt,
-            RespondedAt = invitation.RespondedAt
-        };
+        throw new InvalidOperationException("Direct job invitations are disabled. Use the Admin-mediated application and interview workflow.");
     }
 
     public Task<JobInvitationResponseDto> AcceptInvitationAsync(string studentUserId, Guid id, CancellationToken cancellationToken)
@@ -430,6 +402,30 @@ public sealed class MessageService(
             Status = invitation.Status,
             SentAt = invitation.SentAt,
             RespondedAt = invitation.RespondedAt
+        };
+    }
+
+    private static MessageResponseDto ToMessageResponse(ModeratedMessage message)
+    {
+        var application = message.JobApplication;
+        return new MessageResponseDto
+        {
+            Id = message.Id,
+            SenderUserId = message.SenderUserId,
+            ReceiverUserId = message.ReceiverUserId,
+            StudentProfileId = application.StudentProfileId,
+            ShopOwnerProfileId = application.JobPosting.ShopOwnerProfileId,
+            RelatedJobPostingId = application.JobPostingId,
+            MessageText = message.MessageText,
+            MessageType = MessageType.GeneralMessage,
+            InvitationStatus = InvitationStatus.None,
+            IsRead = message.IsRead,
+            CreatedAt = message.CreatedAt,
+            StudentFullName = $"Candidate {application.StudentProfileId.ToString()[..8].ToUpperInvariant()}",
+            ShopName = application.JobPosting.ShopOwnerProfile.ShopName,
+            RelatedJobTitle = application.JobPosting.JobTitle,
+            JobApplicationId = application.Id,
+            ModerationStatus = message.ModerationStatus
         };
     }
 }

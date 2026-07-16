@@ -10,10 +10,11 @@ public sealed class UpdateJobApplicationStatusDtoValidator : AbstractValidator<U
     {
         RuleFor(request => request.Status)
             .IsInEnum()
-            .Must(status => status is JobApplicationStatus.Pending
-                or JobApplicationStatus.Shortlisted
-                or JobApplicationStatus.Accepted
-                or JobApplicationStatus.Rejected)
-            .WithMessage("Application status must be Pending, Shortlisted, Accepted, or Rejected.");
+            .Must(status => status is JobApplicationStatus.Shortlisted
+                or JobApplicationStatus.InterviewRequested
+                or JobApplicationStatus.OfferPending
+                or JobApplicationStatus.RejectedByEmployer)
+            .WithMessage("Application status must be Shortlisted, InterviewRequested, OfferPending, or RejectedByEmployer.");
+        RuleFor(request => request.Comment).MaximumLength(1000);
     }
 }

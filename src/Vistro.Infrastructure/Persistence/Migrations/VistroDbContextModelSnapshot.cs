@@ -258,6 +258,53 @@ namespace Vistro.Infrastructure.Persistence.Migrations
                     b.ToTable("BusinessDocuments");
                 });
 
+            modelBuilder.Entity("Vistro.Domain.Entities.ContactRelease", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedByAdminId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("JobApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ReleasedFields")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("ShopOwnerProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StudentProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobApplicationId");
+
+                    b.HasIndex("ShopOwnerProfileId");
+
+                    b.HasIndex("StudentProfileId");
+
+                    b.HasIndex("JobApplicationId", "ShopOwnerProfileId")
+                        .IsUnique();
+
+                    b.ToTable("ContactReleases");
+                });
+
             modelBuilder.Entity("Vistro.Domain.Entities.Conversation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -298,12 +345,38 @@ namespace Vistro.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AdminComment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("AdminReviewStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("AdminReviewedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("AppliedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ContactReleasedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ContactReleasedByAdminId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("CoverMessage")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("EmployerReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("EmployerStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("InterviewRequestedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
@@ -324,7 +397,13 @@ namespace Vistro.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AdminReviewStatus");
+
+                    b.HasIndex("EmployerStatus");
+
                     b.HasIndex("JobPostingId");
+
+                    b.HasIndex("Status");
 
                     b.HasIndex("StudentProfileId");
 
@@ -527,6 +606,68 @@ namespace Vistro.Infrastructure.Persistence.Migrations
                     b.HasIndex("StudentProfileId");
 
                     b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("Vistro.Domain.Entities.ModeratedMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("JobApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MessageText")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("ModerationStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReceiverUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewedByAdminId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("SenderUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobApplicationId");
+
+                    b.HasIndex("ModerationStatus");
+
+                    b.HasIndex("ReceiverUserId");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.ToTable("ModeratedMessages");
                 });
 
             modelBuilder.Entity("Vistro.Domain.Entities.Notification", b =>
@@ -935,6 +1076,33 @@ namespace Vistro.Infrastructure.Persistence.Migrations
                     b.Navigation("ShopOwnerProfile");
                 });
 
+            modelBuilder.Entity("Vistro.Domain.Entities.ContactRelease", b =>
+                {
+                    b.HasOne("Vistro.Domain.Entities.JobApplication", "JobApplication")
+                        .WithMany("ContactReleases")
+                        .HasForeignKey("JobApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vistro.Domain.Entities.ShopOwnerProfile", "ShopOwnerProfile")
+                        .WithMany("ContactReleases")
+                        .HasForeignKey("ShopOwnerProfileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Vistro.Domain.Entities.StudentProfile", "StudentProfile")
+                        .WithMany("ContactReleases")
+                        .HasForeignKey("StudentProfileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("JobApplication");
+
+                    b.Navigation("ShopOwnerProfile");
+
+                    b.Navigation("StudentProfile");
+                });
+
             modelBuilder.Entity("Vistro.Domain.Entities.Conversation", b =>
                 {
                     b.HasOne("Vistro.Domain.Entities.ShopOwnerProfile", "ShopOwnerProfile")
@@ -1036,6 +1204,17 @@ namespace Vistro.Infrastructure.Persistence.Migrations
                     b.Navigation("StudentProfile");
                 });
 
+            modelBuilder.Entity("Vistro.Domain.Entities.ModeratedMessage", b =>
+                {
+                    b.HasOne("Vistro.Domain.Entities.JobApplication", "JobApplication")
+                        .WithMany("ModeratedMessages")
+                        .HasForeignKey("JobApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("JobApplication");
+                });
+
             modelBuilder.Entity("Vistro.Domain.Entities.ShopOwnerProfile", b =>
                 {
                     b.HasOne("Vistro.Infrastructure.Identity.ApplicationUser", null)
@@ -1072,6 +1251,13 @@ namespace Vistro.Infrastructure.Persistence.Migrations
                     b.Navigation("Messages");
                 });
 
+            modelBuilder.Entity("Vistro.Domain.Entities.JobApplication", b =>
+                {
+                    b.Navigation("ContactReleases");
+
+                    b.Navigation("ModeratedMessages");
+                });
+
             modelBuilder.Entity("Vistro.Domain.Entities.JobPosting", b =>
                 {
                     b.Navigation("JobApplications");
@@ -1085,6 +1271,8 @@ namespace Vistro.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("BusinessDocuments");
 
+                    b.Navigation("ContactReleases");
+
                     b.Navigation("Conversations");
 
                     b.Navigation("JobPostings");
@@ -1094,6 +1282,8 @@ namespace Vistro.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Vistro.Domain.Entities.StudentProfile", b =>
                 {
+                    b.Navigation("ContactReleases");
+
                     b.Navigation("Conversations");
 
                     b.Navigation("JobApplications");

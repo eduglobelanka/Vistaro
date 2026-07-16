@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Vistro.Application.Common;
 using Vistro.Application.DTOs.Admin;
 using Vistro.Application.DTOs.AuditLogs;
+using Vistro.Application.DTOs.JobApplications;
 using Vistro.Application.Interfaces.Admin;
 using Vistro.Domain.Enums;
 
@@ -127,6 +129,73 @@ public sealed class AdminController(IAdminService adminService) : ControllerBase
         return Ok(ApiResponse<AdminPagedResponseDto<AdminJobApplicationResponseDto>>.Success(await adminService.GetJobApplicationsAsync(query, cancellationToken)));
     }
 
+    [HttpGet("applications/pending")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AdminJobApplicationResponseDto>>>> GetPendingApplications(CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<IReadOnlyCollection<AdminJobApplicationResponseDto>>.Success(await adminService.GetPendingApplicationsAsync(cancellationToken)));
+    }
+
+    [HttpPut("applications/{id:guid}/approve-for-employer")]
+    public async Task<ActionResult<ApiResponse<AdminJobApplicationResponseDto>>> ApproveApplicationForEmployer(Guid id, AdminApplicationReviewDto request, CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<AdminJobApplicationResponseDto>.Success(await adminService.ApproveApplicationForEmployerAsync(GetCurrentUserId(), id, request, cancellationToken), "Application approved for employer review."));
+    }
+
+    [HttpPut("applications/{id:guid}/reject")]
+    public async Task<ActionResult<ApiResponse<AdminJobApplicationResponseDto>>> RejectApplication(Guid id, AdminApplicationReviewDto request, CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<AdminJobApplicationResponseDto>.Success(await adminService.RejectApplicationAsync(GetCurrentUserId(), id, request, cancellationToken), "Application rejected."));
+    }
+
+    [HttpPut("applications/{id:guid}/request-more-information")]
+    public async Task<ActionResult<ApiResponse<AdminJobApplicationResponseDto>>> RequestMoreInformation(Guid id, AdminApplicationReviewDto request, CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<AdminJobApplicationResponseDto>.Success(await adminService.RequestMoreInformationAsync(GetCurrentUserId(), id, request, cancellationToken), "More information requested."));
+    }
+
+    [HttpGet("interviews/pending")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AdminJobApplicationResponseDto>>>> GetInterviewRequests(CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<IReadOnlyCollection<AdminJobApplicationResponseDto>>.Success(await adminService.GetInterviewRequestsAsync(cancellationToken)));
+    }
+
+    [HttpPut("interviews/{applicationId:guid}/approve")]
+    public async Task<ActionResult<ApiResponse<AdminJobApplicationResponseDto>>> ApproveInterview(Guid applicationId, CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<AdminJobApplicationResponseDto>.Success(await adminService.ApproveInterviewAsync(GetCurrentUserId(), applicationId, cancellationToken), "Interview approved."));
+    }
+
+    [HttpPost("contact-releases/{jobApplicationId:guid}/approve")]
+    public async Task<ActionResult<ApiResponse<ContactReleaseResponseDto>>> ApproveContactRelease(Guid jobApplicationId, AdminContactReleaseDto request, CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<ContactReleaseResponseDto>.Success(await adminService.ApproveContactReleaseAsync(GetCurrentUserId(), jobApplicationId, request, cancellationToken), "Contact release approved."));
+    }
+
+    [HttpPost("contact-releases/{jobApplicationId:guid}/deny")]
+    public async Task<ActionResult<ApiResponse<object>>> DenyContactRelease(Guid jobApplicationId, AdminApplicationReviewDto request, CancellationToken cancellationToken)
+    {
+        await adminService.DenyContactReleaseAsync(GetCurrentUserId(), jobApplicationId, request, cancellationToken);
+        return Ok(ApiResponse<object>.Success(new { }, "Contact release denied."));
+    }
+
+    [HttpGet("messages/pending")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AdminMessageResponseDto>>>> GetPendingMessages(CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<IReadOnlyCollection<AdminMessageResponseDto>>.Success(await adminService.GetPendingMessagesAsync(cancellationToken)));
+    }
+
+    [HttpPut("messages/{id:guid}/approve")]
+    public async Task<ActionResult<ApiResponse<ModeratedMessageResponseDto>>> ApproveMessage(Guid id, CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<ModeratedMessageResponseDto>.Success(await adminService.ApproveMessageAsync(GetCurrentUserId(), id, cancellationToken), "Message approved."));
+    }
+
+    [HttpPut("messages/{id:guid}/reject")]
+    public async Task<ActionResult<ApiResponse<ModeratedMessageResponseDto>>> RejectMessage(Guid id, AdminModeratedMessageReviewDto request, CancellationToken cancellationToken)
+    {
+        return Ok(ApiResponse<ModeratedMessageResponseDto>.Success(await adminService.RejectMessageAsync(GetCurrentUserId(), id, request, cancellationToken), "Message rejected."));
+    }
+
     [HttpGet("messages")]
     public async Task<ActionResult<ApiResponse<AdminPagedResponseDto<AdminMessageResponseDto>>>> GetMessages([FromQuery] AdminQueryDto query, CancellationToken cancellationToken)
     {
@@ -138,5 +207,11 @@ public sealed class AdminController(IAdminService adminService) : ControllerBase
     {
         var take = count <= 0 ? 20 : count;
         return Ok(ApiResponse<IReadOnlyCollection<AuditLogResponseDto>>.Success(await adminService.GetAuditLogsAsync(take, cancellationToken)));
+    }
+
+    private string GetCurrentUserId()
+    {
+        return User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new UnauthorizedAccessException("Authenticated user id was not found.");
     }
 }

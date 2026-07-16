@@ -19,4 +19,6 @@ public sealed class MessageResponseDto
     public string StudentFullName { get; init; } = string.Empty;
     public string ShopName { get; init; } = string.Empty;
     public string? RelatedJobTitle { get; init; }
+    public Guid? JobApplicationId { get; init; }
+    public ModerationStatus? ModerationStatus { get; init; }
 }

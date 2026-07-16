@@ -4,6 +4,7 @@ namespace Vistro.Application.DTOs.Messages;
 
 public sealed class SendMessageDto
 {
+    public Guid JobApplicationId { get; init; }
     public Guid StudentProfileId { get; init; }
     public Guid? ShopOwnerProfileId { get; init; }
     public Guid? RelatedJobPostingId { get; init; }

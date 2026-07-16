@@ -28,4 +28,14 @@ public interface IJobApplicationService
         string userId,
         Guid id,
         CancellationToken cancellationToken);
+
+    Task<JobApplicationResponseDto> RequestInterviewAsync(string userId, Guid id, CancellationToken cancellationToken);
+    Task<JobApplicationResponseDto> MakeConditionalOfferAsync(string userId, Guid id, CancellationToken cancellationToken);
+    Task<JobApplicationResponseDto> AcceptOfferAsync(string userId, Guid id, CancellationToken cancellationToken);
+    Task<JobApplicationResponseDto> DeclineOfferAsync(string userId, Guid id, CancellationToken cancellationToken);
+    Task<JobApplicationResponseDto> AcceptInterviewAsync(string userId, Guid id, CancellationToken cancellationToken);
+    Task<JobApplicationResponseDto> DeclineInterviewAsync(string userId, Guid id, CancellationToken cancellationToken);
+    Task<ModeratedMessageResponseDto> SendModeratedMessageAsync(string userId, SendModeratedMessageDto request, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<ModeratedMessageResponseDto>> GetApprovedMessagesAsync(string userId, CancellationToken cancellationToken);
+    Task RequestContactReleaseAsync(string userId, Guid id, RequestContactReleaseDto request, CancellationToken cancellationToken);
 }

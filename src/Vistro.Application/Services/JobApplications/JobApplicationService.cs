@@ -1,4 +1,3 @@
-using AutoMapper;
 using FluentValidation;
 using Vistro.Application.DTOs.JobApplications;
 using Vistro.Application.Interfaces.AuditLogs;
@@ -17,9 +16,10 @@ public sealed class JobApplicationService(
     IJobPostingRepository jobPostingRepository,
     IStudentProfileRepository studentProfileRepository,
     IShopOwnerProfileRepository shopOwnerProfileRepository,
-    IMapper mapper,
     IValidator<ApplyJobApplicationDto> applyValidator,
     IValidator<UpdateJobApplicationStatusDto> updateStatusValidator,
+    IValidator<SendModeratedMessageDto> sendModeratedMessageValidator,
+    IValidator<RequestContactReleaseDto> requestContactReleaseValidator,
     INotificationService notificationService,
     IAuditLogService auditLogService)
     : IJobApplicationService
@@ -49,7 +49,9 @@ public sealed class JobApplicationService(
             JobPostingId = jobPosting.Id,
             StudentProfileId = studentProfile.Id,
             CoverMessage = NormalizeOptional(request.CoverMessage),
-            Status = JobApplicationStatus.Pending,
+            Status = JobApplicationStatus.SubmittedToAdmin,
+            AdminReviewStatus = AdminReviewStatus.NotReviewed,
+            EmployerStatus = EmployerApplicationStatus.NotVisible,
             AppliedAt = DateTime.UtcNow,
             IsActive = true
         };
@@ -58,14 +60,8 @@ public sealed class JobApplicationService(
         await notificationService.CreateAsync(
             userId,
             "Application submitted",
-            $"Your application for {jobPosting.JobTitle} was submitted.",
+            $"Your application for {jobPosting.JobTitle} was submitted to Vistaro Admin for review.",
             "JobApplicationSubmitted",
-            cancellationToken);
-        await notificationService.CreateAsync(
-            jobPosting.ShopOwnerProfile.UserId,
-            "New job application",
-            $"{studentProfile.FullName} applied for {jobPosting.JobTitle}.",
-            "EmployerReceivedApplication",
             cancellationToken);
         await auditLogService.LogAsync(
             userId,
@@ -80,7 +76,7 @@ public sealed class JobApplicationService(
         var created = await jobApplicationRepository.GetActiveByIdAsync(application.Id, cancellationToken)
             ?? application;
 
-        return mapper.Map<JobApplicationResponseDto>(created);
+        return ToResponse(created, includeContactDetails: true);
     }
 
     public async Task<IReadOnlyCollection<JobApplicationResponseDto>> GetMyAsync(
@@ -90,7 +86,7 @@ public sealed class JobApplicationService(
         var studentProfile = await GetRequiredStudentProfileAsync(userId, cancellationToken);
         var applications = await jobApplicationRepository.GetByStudentProfileIdAsync(studentProfile.Id, cancellationToken);
 
-        return mapper.Map<IReadOnlyCollection<JobApplicationResponseDto>>(applications);
+        return applications.Select(application => ToResponse(application, includeContactDetails: true)).ToArray();
     }
 
     public async Task<IReadOnlyCollection<JobApplicationResponseDto>> GetEmployerApplicationsAsync(
@@ -98,9 +94,9 @@ public sealed class JobApplicationService(
         CancellationToken cancellationToken)
     {
         var shopOwnerProfile = await GetRequiredShopOwnerProfileAsync(userId, cancellationToken);
-        var applications = await jobApplicationRepository.GetByShopOwnerProfileIdAsync(shopOwnerProfile.Id, cancellationToken);
+        var applications = await jobApplicationRepository.GetApprovedByShopOwnerProfileIdAsync(shopOwnerProfile.Id, cancellationToken);
 
-        return mapper.Map<IReadOnlyCollection<JobApplicationResponseDto>>(applications);
+        return applications.Select(application => ToResponse(application, HasContactRelease(application, shopOwnerProfile.Id))).ToArray();
     }
 
     public async Task<JobApplicationResponseDto> UpdateStatusAsync(
@@ -112,7 +108,7 @@ public sealed class JobApplicationService(
         await updateStatusValidator.ValidateAndThrowAsync(request, cancellationToken);
 
         var shopOwnerProfile = await GetRequiredShopOwnerProfileAsync(userId, cancellationToken);
-        var application = await jobApplicationRepository.GetActiveByIdForShopOwnerAsync(
+        var application = await jobApplicationRepository.GetApprovedByIdForShopOwnerAsync(
                 id,
                 shopOwnerProfile.Id,
                 cancellationToken)
@@ -123,14 +119,15 @@ public sealed class JobApplicationService(
             throw new InvalidOperationException("Withdrawn applications cannot be updated by the employer.");
         }
 
-        application.Status = request.Status;
+        UpdateEmployerStatus(application, request.Status);
+        application.EmployerReviewedAt = DateTime.UtcNow;
         application.UpdatedAt = DateTime.UtcNow;
 
         await notificationService.CreateAsync(
             application.StudentProfile.UserId,
-            request.Status == JobApplicationStatus.Accepted ? "Application accepted" : "Application updated",
+            request.Status == JobApplicationStatus.OfferPending ? "Conditional offer received" : "Application updated",
             $"Your application for {application.JobPosting.JobTitle} was {request.Status.ToString().ToLowerInvariant()}.",
-            request.Status == JobApplicationStatus.Accepted ? "ApplicationAccepted" : "ApplicationRejected",
+            request.Status == JobApplicationStatus.OfferPending ? "ConditionalOfferReceived" : "ApplicationUpdated",
             cancellationToken);
         await auditLogService.LogAsync(
             userId,
@@ -142,7 +139,7 @@ public sealed class JobApplicationService(
             cancellationToken);
         await jobApplicationRepository.SaveChangesAsync(cancellationToken);
 
-        return mapper.Map<JobApplicationResponseDto>(application);
+        return ToResponse(application, HasContactRelease(application, shopOwnerProfile.Id));
     }
 
     public async Task<JobApplicationResponseDto> WithdrawAsync(
@@ -164,10 +161,171 @@ public sealed class JobApplicationService(
 
         application.Status = JobApplicationStatus.Withdrawn;
         application.UpdatedAt = DateTime.UtcNow;
+        await auditLogService.LogAsync(
+            userId,
+            "ApplicationWithdrawn",
+            nameof(JobApplication),
+            application.Id.ToString(),
+            $"Student withdrew application {application.Id}.",
+            null,
+            cancellationToken);
 
         await jobApplicationRepository.SaveChangesAsync(cancellationToken);
 
-        return mapper.Map<JobApplicationResponseDto>(application);
+        return ToResponse(application, includeContactDetails: true);
+    }
+
+    public Task<JobApplicationResponseDto> RequestInterviewAsync(string userId, Guid id, CancellationToken cancellationToken)
+    {
+        return UpdateStatusAsync(userId, id, new UpdateJobApplicationStatusDto { Status = JobApplicationStatus.InterviewRequested }, cancellationToken);
+    }
+
+    public Task<JobApplicationResponseDto> MakeConditionalOfferAsync(string userId, Guid id, CancellationToken cancellationToken)
+    {
+        return UpdateStatusAsync(userId, id, new UpdateJobApplicationStatusDto { Status = JobApplicationStatus.OfferPending }, cancellationToken);
+    }
+
+    public async Task<JobApplicationResponseDto> AcceptOfferAsync(string userId, Guid id, CancellationToken cancellationToken)
+    {
+        var studentProfile = await GetRequiredStudentProfileAsync(userId, cancellationToken);
+        var application = await jobApplicationRepository.GetActiveByIdForStudentAsync(id, studentProfile.Id, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        if (application.Status != JobApplicationStatus.OfferPending)
+        {
+            throw new InvalidOperationException("Only pending offers can be accepted.");
+        }
+
+        application.Status = JobApplicationStatus.OfferAccepted;
+        application.EmployerStatus = EmployerApplicationStatus.OfferAccepted;
+        application.UpdatedAt = DateTime.UtcNow;
+        await auditLogService.LogAsync(userId, "OfferAccepted", nameof(JobApplication), id.ToString(), "Student accepted a conditional offer.", null, cancellationToken);
+        await jobApplicationRepository.SaveChangesAsync(cancellationToken);
+        return ToResponse(application, includeContactDetails: true);
+    }
+
+    public async Task<JobApplicationResponseDto> DeclineOfferAsync(string userId, Guid id, CancellationToken cancellationToken)
+    {
+        var studentProfile = await GetRequiredStudentProfileAsync(userId, cancellationToken);
+        var application = await jobApplicationRepository.GetActiveByIdForStudentAsync(id, studentProfile.Id, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        if (application.Status != JobApplicationStatus.OfferPending)
+        {
+            throw new InvalidOperationException("Only pending offers can be declined.");
+        }
+
+        application.Status = JobApplicationStatus.Withdrawn;
+        application.UpdatedAt = DateTime.UtcNow;
+        await auditLogService.LogAsync(userId, "OfferDeclined", nameof(JobApplication), id.ToString(), "Student declined a conditional offer.", null, cancellationToken);
+        await jobApplicationRepository.SaveChangesAsync(cancellationToken);
+        return ToResponse(application, includeContactDetails: true);
+    }
+
+    public async Task<JobApplicationResponseDto> AcceptInterviewAsync(string userId, Guid id, CancellationToken cancellationToken)
+    {
+        var studentProfile = await GetRequiredStudentProfileAsync(userId, cancellationToken);
+        var application = await jobApplicationRepository.GetActiveByIdForStudentAsync(id, studentProfile.Id, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        if (application.Status != JobApplicationStatus.InterviewApproved)
+        {
+            throw new InvalidOperationException("Only approved interview requests can be accepted.");
+        }
+
+        await auditLogService.LogAsync(userId, "InterviewAccepted", nameof(JobApplication), id.ToString(), "Student accepted an interview request.", null, cancellationToken);
+        await jobApplicationRepository.SaveChangesAsync(cancellationToken);
+        return ToResponse(application, includeContactDetails: true);
+    }
+
+    public async Task<JobApplicationResponseDto> DeclineInterviewAsync(string userId, Guid id, CancellationToken cancellationToken)
+    {
+        var studentProfile = await GetRequiredStudentProfileAsync(userId, cancellationToken);
+        var application = await jobApplicationRepository.GetActiveByIdForStudentAsync(id, studentProfile.Id, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        if (application.Status != JobApplicationStatus.InterviewApproved)
+        {
+            throw new InvalidOperationException("Only approved interview requests can be declined.");
+        }
+
+        application.Status = JobApplicationStatus.Withdrawn;
+        application.UpdatedAt = DateTime.UtcNow;
+        await auditLogService.LogAsync(userId, "InterviewDeclined", nameof(JobApplication), id.ToString(), "Student declined an interview request.", null, cancellationToken);
+        await jobApplicationRepository.SaveChangesAsync(cancellationToken);
+        return ToResponse(application, includeContactDetails: true);
+    }
+
+    public async Task<ModeratedMessageResponseDto> SendModeratedMessageAsync(
+        string userId,
+        SendModeratedMessageDto request,
+        CancellationToken cancellationToken)
+    {
+        await sendModeratedMessageValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        var application = await jobApplicationRepository.GetActiveByIdAsync(request.JobApplicationId, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        var senderIsStudent = application.StudentProfile.UserId == userId;
+        var senderIsEmployer = application.JobPosting.ShopOwnerProfile.UserId == userId;
+        if (!senderIsStudent && !senderIsEmployer)
+        {
+            throw new UnauthorizedAccessException("User is not allowed to message on this application.");
+        }
+
+        if (application.AdminReviewStatus != AdminReviewStatus.ApprovedForEmployer)
+        {
+            throw new InvalidOperationException("Messages are only allowed after Admin approves the application for employer review.");
+        }
+
+        var message = new ModeratedMessage
+        {
+            Id = Guid.NewGuid(),
+            JobApplicationId = application.Id,
+            SenderUserId = userId,
+            ReceiverUserId = senderIsStudent ? application.JobPosting.ShopOwnerProfile.UserId : application.StudentProfile.UserId,
+            MessageText = request.MessageText.Trim(),
+            ModerationStatus = ModerationStatus.Pending,
+            CreatedAt = DateTime.UtcNow,
+            IsRead = false,
+            IsActive = true
+        };
+
+        await jobApplicationRepository.AddModeratedMessageAsync(message, cancellationToken);
+        await auditLogService.LogAsync(userId, "ModeratedMessageSubmitted", nameof(ModeratedMessage), message.Id.ToString(), "Message submitted for Admin moderation.", null, cancellationToken);
+        await jobApplicationRepository.SaveChangesAsync(cancellationToken);
+        return ToModeratedMessageResponse(message);
+    }
+
+    public async Task<IReadOnlyCollection<ModeratedMessageResponseDto>> GetApprovedMessagesAsync(
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        var messages = await jobApplicationRepository.GetApprovedMessagesForUserAsync(userId, cancellationToken);
+        return messages.Select(ToModeratedMessageResponse).ToArray();
+    }
+
+    public async Task RequestContactReleaseAsync(
+        string userId,
+        Guid id,
+        RequestContactReleaseDto request,
+        CancellationToken cancellationToken)
+    {
+        await requestContactReleaseValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        var shopOwnerProfile = await GetRequiredShopOwnerProfileAsync(userId, cancellationToken);
+        var application = await jobApplicationRepository.GetApprovedByIdForShopOwnerAsync(id, shopOwnerProfile.Id, cancellationToken)
+            ?? throw new InvalidOperationException("Approved job application was not found.");
+
+        await auditLogService.LogAsync(
+            userId,
+            "ContactReleaseRequested",
+            nameof(JobApplication),
+            application.Id.ToString(),
+            $"Employer requested contact release. Reason: {NormalizeOptional(request.Reason)}",
+            null,
+            cancellationToken);
+        await jobApplicationRepository.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<StudentProfile> GetRequiredStudentProfileAsync(string userId, CancellationToken cancellationToken)
@@ -199,5 +357,86 @@ public sealed class JobApplicationService(
     private static string? NormalizeOptional(string? value)
     {
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    private static void UpdateEmployerStatus(JobApplication application, JobApplicationStatus status)
+    {
+        application.Status = status switch
+        {
+            JobApplicationStatus.Shortlisted => JobApplicationStatus.Shortlisted,
+            JobApplicationStatus.InterviewRequested => JobApplicationStatus.InterviewRequested,
+            JobApplicationStatus.OfferPending => JobApplicationStatus.OfferPending,
+            JobApplicationStatus.RejectedByEmployer => JobApplicationStatus.RejectedByEmployer,
+            _ => throw new InvalidOperationException("Employer can only shortlist, reject, request interview, or make a conditional offer.")
+        };
+
+        application.EmployerStatus = status switch
+        {
+            JobApplicationStatus.Shortlisted => EmployerApplicationStatus.Shortlisted,
+            JobApplicationStatus.InterviewRequested => EmployerApplicationStatus.InterviewRequested,
+            JobApplicationStatus.OfferPending => EmployerApplicationStatus.OfferPending,
+            JobApplicationStatus.RejectedByEmployer => EmployerApplicationStatus.Rejected,
+            _ => application.EmployerStatus
+        };
+
+        if (status == JobApplicationStatus.InterviewRequested)
+        {
+            application.InterviewRequestedAt = DateTime.UtcNow;
+        }
+    }
+
+    private static bool HasContactRelease(JobApplication application, Guid shopOwnerProfileId)
+    {
+        return application.ContactReleases.Any(contactRelease => contactRelease.ShopOwnerProfileId == shopOwnerProfileId);
+    }
+
+    private static JobApplicationResponseDto ToResponse(JobApplication application, bool includeContactDetails)
+    {
+        return new JobApplicationResponseDto
+        {
+            Id = application.Id,
+            JobPostingId = application.JobPostingId,
+            StudentProfileId = application.StudentProfileId,
+            CoverMessage = application.CoverMessage,
+            Status = application.Status,
+            AdminReviewStatus = application.AdminReviewStatus,
+            AdminComment = application.AdminComment,
+            EmployerStatus = application.EmployerStatus,
+            AppliedAt = application.AppliedAt,
+            UpdatedAt = application.UpdatedAt,
+            AdminReviewedAt = application.AdminReviewedAt,
+            EmployerReviewedAt = application.EmployerReviewedAt,
+            InterviewRequestedAt = application.InterviewRequestedAt,
+            ContactReleasedAt = application.ContactReleasedAt,
+            IsContactReleased = includeContactDetails && application.ContactReleasedAt is not null,
+            IsActive = application.IsActive,
+            JobTitle = application.JobPosting.JobTitle,
+            JobCategory = application.JobPosting.JobCategory,
+            JobCity = application.JobPosting.City,
+            ShopName = application.JobPosting.ShopOwnerProfile.ShopName,
+            StudentFullName = includeContactDetails ? application.StudentProfile.FullName : $"Candidate {application.StudentProfileId.ToString()[..8].ToUpperInvariant()}",
+            CandidateCode = $"CAND-{application.StudentProfileId.ToString()[..8].ToUpperInvariant()}",
+            StudentEmail = includeContactDetails ? application.StudentProfile.Email : null,
+            StudentPhoneNumber = includeContactDetails ? application.StudentProfile.PhoneNumber : null,
+            StudentCity = application.StudentProfile.City
+        };
+    }
+
+    private static ModeratedMessageResponseDto ToModeratedMessageResponse(ModeratedMessage message)
+    {
+        return new ModeratedMessageResponseDto
+        {
+            Id = message.Id,
+            JobApplicationId = message.JobApplicationId,
+            SenderUserId = message.SenderUserId,
+            ReceiverUserId = message.ReceiverUserId,
+            MessageText = message.MessageText,
+            ModerationStatus = message.ModerationStatus,
+            ReviewedByAdminId = message.ReviewedByAdminId,
+            ReviewedAt = message.ReviewedAt,
+            RejectionReason = message.RejectionReason,
+            CreatedAt = message.CreatedAt,
+            IsRead = message.IsRead
+        };
     }
 }

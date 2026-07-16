@@ -19,6 +19,8 @@ public sealed class VistroDbContext(DbContextOptions<VistroDbContext> options)
     public DbSet<JobInvitation> JobInvitations => Set<JobInvitation>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ContactRelease> ContactReleases => Set<ContactRelease>();
+    public DbSet<ModeratedMessage> ModeratedMessages => Set<ModeratedMessage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -151,10 +153,17 @@ public sealed class VistroDbContext(DbContextOptions<VistroDbContext> options)
             entity.HasKey(application => application.Id);
             entity.Property(application => application.CoverMessage).HasMaxLength(1000);
             entity.Property(application => application.Status).IsRequired();
+            entity.Property(application => application.AdminReviewStatus).IsRequired();
+            entity.Property(application => application.AdminComment).HasMaxLength(1000);
+            entity.Property(application => application.EmployerStatus).IsRequired();
+            entity.Property(application => application.ContactReleasedByAdminId).HasMaxLength(450);
             entity.Property(application => application.AppliedAt).IsRequired();
             entity.Property(application => application.IsActive).HasDefaultValue(true);
             entity.HasIndex(application => application.JobPostingId);
             entity.HasIndex(application => application.StudentProfileId);
+            entity.HasIndex(application => application.Status);
+            entity.HasIndex(application => application.AdminReviewStatus);
+            entity.HasIndex(application => application.EmployerStatus);
             entity.HasIndex(application => new { application.JobPostingId, application.StudentProfileId })
                 .IsUnique()
                 .HasFilter("[IsActive] = 1");
@@ -162,6 +171,57 @@ public sealed class VistroDbContext(DbContextOptions<VistroDbContext> options)
             entity.HasOne(application => application.StudentProfile)
                 .WithMany(student => student.JobApplications)
                 .HasForeignKey(application => application.StudentProfileId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        builder.Entity<ContactRelease>(entity =>
+        {
+            entity.HasKey(contactRelease => contactRelease.Id);
+            entity.Property(contactRelease => contactRelease.ApprovedByAdminId).HasMaxLength(450).IsRequired();
+            entity.Property(contactRelease => contactRelease.ReleasedFields).HasMaxLength(500).IsRequired();
+            entity.Property(contactRelease => contactRelease.Reason).HasMaxLength(1000).IsRequired();
+            entity.Property(contactRelease => contactRelease.ApprovedAt).IsRequired();
+            entity.HasIndex(contactRelease => contactRelease.StudentProfileId);
+            entity.HasIndex(contactRelease => contactRelease.ShopOwnerProfileId);
+            entity.HasIndex(contactRelease => contactRelease.JobApplicationId);
+            entity.HasIndex(contactRelease => new { contactRelease.JobApplicationId, contactRelease.ShopOwnerProfileId })
+                .IsUnique();
+
+            entity.HasOne(contactRelease => contactRelease.StudentProfile)
+                .WithMany(student => student.ContactReleases)
+                .HasForeignKey(contactRelease => contactRelease.StudentProfileId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            entity.HasOne(contactRelease => contactRelease.ShopOwnerProfile)
+                .WithMany(shopOwner => shopOwner.ContactReleases)
+                .HasForeignKey(contactRelease => contactRelease.ShopOwnerProfileId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            entity.HasOne(contactRelease => contactRelease.JobApplication)
+                .WithMany(application => application.ContactReleases)
+                .HasForeignKey(contactRelease => contactRelease.JobApplicationId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        builder.Entity<ModeratedMessage>(entity =>
+        {
+            entity.HasKey(message => message.Id);
+            entity.Property(message => message.SenderUserId).HasMaxLength(450).IsRequired();
+            entity.Property(message => message.ReceiverUserId).HasMaxLength(450).IsRequired();
+            entity.Property(message => message.MessageText).HasMaxLength(2000).IsRequired();
+            entity.Property(message => message.ModerationStatus).IsRequired();
+            entity.Property(message => message.ReviewedByAdminId).HasMaxLength(450);
+            entity.Property(message => message.RejectionReason).HasMaxLength(1000);
+            entity.Property(message => message.CreatedAt).IsRequired();
+            entity.Property(message => message.IsActive).HasDefaultValue(true);
+            entity.HasIndex(message => message.SenderUserId);
+            entity.HasIndex(message => message.ReceiverUserId);
+            entity.HasIndex(message => message.JobApplicationId);
+            entity.HasIndex(message => message.ModerationStatus);
+
+            entity.HasOne(message => message.JobApplication)
+                .WithMany(application => application.ModeratedMessages)
+                .HasForeignKey(message => message.JobApplicationId)
                 .OnDelete(DeleteBehavior.NoAction);
         });
 

@@ -29,4 +29,5 @@ public sealed class StudentProfile
     public ICollection<JobApplication> JobApplications { get; set; } = [];
     public ICollection<Message> Messages { get; set; } = [];
     public ICollection<Conversation> Conversations { get; set; } = [];
+    public ICollection<ContactRelease> ContactReleases { get; set; } = [];
 }

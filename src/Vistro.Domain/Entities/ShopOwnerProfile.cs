@@ -27,4 +27,5 @@ public sealed class ShopOwnerProfile
     public ICollection<JobPosting> JobPostings { get; set; } = [];
     public ICollection<Message> Messages { get; set; } = [];
     public ICollection<Conversation> Conversations { get; set; } = [];
+    public ICollection<ContactRelease> ContactReleases { get; set; } = [];
 }

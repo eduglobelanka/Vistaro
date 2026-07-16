@@ -12,4 +12,9 @@ public sealed class AdminMessageResponseDto
     public InvitationStatus InvitationStatus { get; init; }
     public bool IsRead { get; init; }
     public DateTime CreatedAt { get; init; }
+    public Guid? JobApplicationId { get; init; }
+    public ModerationStatus? ModerationStatus { get; init; }
+    public string? ReviewedByAdminId { get; init; }
+    public DateTime? ReviewedAt { get; init; }
+    public string? RejectionReason { get; init; }
 }

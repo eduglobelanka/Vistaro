@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Vistro.Application.DTOs.Admin;
 using Vistro.Application.DTOs.AuditLogs;
+using Vistro.Application.DTOs.JobApplications;
 using Vistro.Application.Interfaces.Admin;
 using Vistro.Application.Interfaces.AuditLogs;
 using Vistro.Application.Interfaces.Notifications;
@@ -34,7 +35,14 @@ internal sealed class AdminService(
             ApprovedShopOwners = await dbContext.ShopOwnerProfiles.CountAsync(profile => profile.IsActive && profile.BusinessVerificationStatus == BusinessVerificationStatus.Approved, cancellationToken),
             PendingBusinessDocuments = await dbContext.BusinessDocuments.CountAsync(document => document.IsActive && document.VerificationStatus == DocumentVerificationStatus.Pending, cancellationToken),
             PublishedJobPostings = await dbContext.JobPostings.CountAsync(job => job.IsActive && job.Status == JobPostingStatus.Published, cancellationToken),
-            PendingJobApplications = await dbContext.JobApplications.CountAsync(application => application.IsActive && application.Status == JobApplicationStatus.Pending, cancellationToken),
+            PendingJobApplications = await dbContext.JobApplications.CountAsync(
+                application =>
+                    application.IsActive
+                    && (application.Status == JobApplicationStatus.SubmittedToAdmin
+                        || application.Status == JobApplicationStatus.AdminReview
+                        || application.AdminReviewStatus == AdminReviewStatus.NotReviewed
+                        || application.AdminReviewStatus == AdminReviewStatus.InReview),
+                cancellationToken),
             ActiveMessages = await dbContext.Messages.CountAsync(message => message.IsActive, cancellationToken)
         };
     }
@@ -246,6 +254,186 @@ internal sealed class AdminService(
         return ToPaged(items, totalCount, query);
     }
 
+    public async Task<IReadOnlyCollection<AdminJobApplicationResponseDto>> GetPendingApplicationsAsync(CancellationToken cancellationToken)
+    {
+        var applications = await ApplicationGraph()
+            .Where(application =>
+                application.IsActive
+                && (application.AdminReviewStatus == AdminReviewStatus.NotReviewed
+                    || application.AdminReviewStatus == AdminReviewStatus.InReview
+                    || application.Status == JobApplicationStatus.SubmittedToAdmin
+                    || application.Status == JobApplicationStatus.AdminReview))
+            .OrderBy(application => application.AppliedAt)
+            .ToListAsync(cancellationToken);
+
+        return applications.Select(ToJobApplicationResponse).ToArray();
+    }
+
+    public Task<AdminJobApplicationResponseDto> ApproveApplicationForEmployerAsync(
+        string adminUserId,
+        Guid id,
+        AdminApplicationReviewDto request,
+        CancellationToken cancellationToken)
+    {
+        return UpdateAdminApplicationAsync(
+            adminUserId,
+            id,
+            JobApplicationStatus.ApprovedForEmployer,
+            AdminReviewStatus.ApprovedForEmployer,
+            EmployerApplicationStatus.EmployerReview,
+            request.AdminComment,
+            "ApplicationApprovedForEmployer",
+            cancellationToken);
+    }
+
+    public Task<AdminJobApplicationResponseDto> RejectApplicationAsync(
+        string adminUserId,
+        Guid id,
+        AdminApplicationReviewDto request,
+        CancellationToken cancellationToken)
+    {
+        return UpdateAdminApplicationAsync(
+            adminUserId,
+            id,
+            JobApplicationStatus.RejectedByAdmin,
+            AdminReviewStatus.Rejected,
+            EmployerApplicationStatus.NotVisible,
+            request.AdminComment,
+            "ApplicationRejectedByAdmin",
+            cancellationToken);
+    }
+
+    public Task<AdminJobApplicationResponseDto> RequestMoreInformationAsync(
+        string adminUserId,
+        Guid id,
+        AdminApplicationReviewDto request,
+        CancellationToken cancellationToken)
+    {
+        return UpdateAdminApplicationAsync(
+            adminUserId,
+            id,
+            JobApplicationStatus.MoreInformationRequired,
+            AdminReviewStatus.MoreInformationRequired,
+            EmployerApplicationStatus.NotVisible,
+            request.AdminComment,
+            "ApplicationMoreInformationRequested",
+            cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<AdminJobApplicationResponseDto>> GetInterviewRequestsAsync(CancellationToken cancellationToken)
+    {
+        var applications = await ApplicationGraph()
+            .Where(application =>
+                application.IsActive
+                && application.Status == JobApplicationStatus.InterviewRequested
+                && application.EmployerStatus == EmployerApplicationStatus.InterviewRequested)
+            .OrderBy(application => application.InterviewRequestedAt)
+            .ToListAsync(cancellationToken);
+
+        return applications.Select(ToJobApplicationResponse).ToArray();
+    }
+
+    public async Task<AdminJobApplicationResponseDto> ApproveInterviewAsync(
+        string adminUserId,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var application = await ApplicationGraph().FirstOrDefaultAsync(application => application.Id == id && application.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        if (application.Status != JobApplicationStatus.InterviewRequested)
+        {
+            throw new InvalidOperationException("Only requested interviews can be approved.");
+        }
+
+        application.Status = JobApplicationStatus.InterviewApproved;
+        application.EmployerStatus = EmployerApplicationStatus.InterviewApproved;
+        application.AdminReviewedAt = DateTime.UtcNow;
+        application.UpdatedAt = DateTime.UtcNow;
+        await auditLogService.LogAsync(adminUserId, "InterviewApproved", nameof(JobApplication), id.ToString(), "Admin approved an interview request.", null, cancellationToken);
+        await notificationService.CreateAsync(application.StudentProfile.UserId, "Interview approved", $"Your interview request for {application.JobPosting.JobTitle} was approved by Vistaro Admin.", "InterviewApproved", cancellationToken);
+        await notificationService.CreateAsync(application.JobPosting.ShopOwnerProfile.UserId, "Interview approved", $"The interview request for {application.JobPosting.JobTitle} was approved by Vistaro Admin.", "InterviewApproved", cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return ToJobApplicationResponse(application);
+    }
+
+    public async Task<ContactReleaseResponseDto> ApproveContactReleaseAsync(
+        string adminUserId,
+        Guid jobApplicationId,
+        AdminContactReleaseDto request,
+        CancellationToken cancellationToken)
+    {
+        var application = await ApplicationGraph().FirstOrDefaultAsync(application => application.Id == jobApplicationId && application.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        var existing = await dbContext.ContactReleases.FirstOrDefaultAsync(
+            contactRelease => contactRelease.JobApplicationId == jobApplicationId
+                && contactRelease.ShopOwnerProfileId == application.JobPosting.ShopOwnerProfileId,
+            cancellationToken);
+        if (existing is not null)
+        {
+            return ToContactReleaseResponse(existing);
+        }
+
+        var contactRelease = new ContactRelease
+        {
+            Id = Guid.NewGuid(),
+            StudentProfileId = application.StudentProfileId,
+            ShopOwnerProfileId = application.JobPosting.ShopOwnerProfileId,
+            JobApplicationId = application.Id,
+            ApprovedByAdminId = adminUserId,
+            ReleasedFields = request.ReleasedFields.Trim(),
+            Reason = request.Reason.Trim(),
+            ApprovedAt = DateTime.UtcNow
+        };
+
+        application.ContactReleasedAt = contactRelease.ApprovedAt;
+        application.ContactReleasedByAdminId = adminUserId;
+        application.UpdatedAt = DateTime.UtcNow;
+        await dbContext.ContactReleases.AddAsync(contactRelease, cancellationToken);
+        await auditLogService.LogAsync(adminUserId, "ContactReleaseApproved", nameof(ContactRelease), contactRelease.Id.ToString(), $"Contact release approved for application {application.Id}.", null, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return ToContactReleaseResponse(contactRelease);
+    }
+
+    public async Task DenyContactReleaseAsync(
+        string adminUserId,
+        Guid jobApplicationId,
+        AdminApplicationReviewDto request,
+        CancellationToken cancellationToken)
+    {
+        var application = await dbContext.JobApplications.FirstOrDefaultAsync(application => application.Id == jobApplicationId && application.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        await auditLogService.LogAsync(adminUserId, "ContactReleaseDenied", nameof(JobApplication), application.Id.ToString(), request.AdminComment ?? "Contact release denied.", null, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<AdminMessageResponseDto>> GetPendingMessagesAsync(CancellationToken cancellationToken)
+    {
+        var messages = await dbContext.ModeratedMessages
+            .AsNoTracking()
+            .Where(message => message.IsActive && message.ModerationStatus == ModerationStatus.Pending)
+            .OrderBy(message => message.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return messages.Select(ToAdminMessageResponse).ToArray();
+    }
+
+    public Task<ModeratedMessageResponseDto> ApproveMessageAsync(string adminUserId, Guid id, CancellationToken cancellationToken)
+    {
+        return UpdateModeratedMessageAsync(adminUserId, id, ModerationStatus.Approved, null, cancellationToken);
+    }
+
+    public Task<ModeratedMessageResponseDto> RejectMessageAsync(
+        string adminUserId,
+        Guid id,
+        AdminModeratedMessageReviewDto request,
+        CancellationToken cancellationToken)
+    {
+        return UpdateModeratedMessageAsync(adminUserId, id, ModerationStatus.Rejected, request.RejectionReason, cancellationToken);
+    }
+
     public async Task<AdminPagedResponseDto<AdminMessageResponseDto>> GetMessagesAsync(AdminQueryDto query, CancellationToken cancellationToken)
     {
         await queryValidator.ValidateAndThrowAsync(query, cancellationToken);
@@ -371,6 +559,98 @@ internal sealed class AdminService(
         return ToJobPostingResponse(job);
     }
 
+    private async Task<AdminJobApplicationResponseDto> UpdateAdminApplicationAsync(
+        string adminUserId,
+        Guid id,
+        JobApplicationStatus status,
+        AdminReviewStatus adminReviewStatus,
+        EmployerApplicationStatus employerStatus,
+        string? adminComment,
+        string auditAction,
+        CancellationToken cancellationToken)
+    {
+        var application = await ApplicationGraph().FirstOrDefaultAsync(application => application.Id == id && application.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("Job application was not found.");
+
+        application.Status = status;
+        application.AdminReviewStatus = adminReviewStatus;
+        application.EmployerStatus = employerStatus;
+        application.AdminComment = string.IsNullOrWhiteSpace(adminComment) ? null : adminComment.Trim();
+        application.AdminReviewedAt = DateTime.UtcNow;
+        application.UpdatedAt = DateTime.UtcNow;
+
+        await auditLogService.LogAsync(
+            adminUserId,
+            auditAction,
+            nameof(JobApplication),
+            application.Id.ToString(),
+            $"Admin updated application status to {status}.",
+            null,
+            cancellationToken);
+
+        await notificationService.CreateAsync(
+            application.StudentProfile.UserId,
+            "Application status updated",
+            $"Your application for {application.JobPosting.JobTitle} is now {status}.",
+            auditAction,
+            cancellationToken);
+
+        if (status == JobApplicationStatus.ApprovedForEmployer)
+        {
+            await notificationService.CreateAsync(
+                application.JobPosting.ShopOwnerProfile.UserId,
+                "Application approved for review",
+                $"Vistaro Admin approved a candidate for {application.JobPosting.JobTitle}.",
+                "ApplicationApprovedForEmployer",
+                cancellationToken);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return ToJobApplicationResponse(application);
+    }
+
+    private async Task<ModeratedMessageResponseDto> UpdateModeratedMessageAsync(
+        string adminUserId,
+        Guid id,
+        ModerationStatus status,
+        string? rejectionReason,
+        CancellationToken cancellationToken)
+    {
+        var message = await dbContext.ModeratedMessages
+            .Include(message => message.JobApplication)
+            .FirstOrDefaultAsync(message => message.Id == id && message.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("Moderated message was not found.");
+
+        if (message.ModerationStatus != ModerationStatus.Pending)
+        {
+            throw new InvalidOperationException("Only pending messages can be reviewed.");
+        }
+
+        message.ModerationStatus = status;
+        message.ReviewedByAdminId = adminUserId;
+        message.ReviewedAt = DateTime.UtcNow;
+        message.RejectionReason = status == ModerationStatus.Rejected
+            ? string.IsNullOrWhiteSpace(rejectionReason) ? "Rejected by Vistaro Admin." : rejectionReason.Trim()
+            : null;
+
+        await auditLogService.LogAsync(
+            adminUserId,
+            status == ModerationStatus.Approved ? "ModeratedMessageApproved" : "ModeratedMessageRejected",
+            nameof(ModeratedMessage),
+            message.Id.ToString(),
+            $"Admin reviewed moderated message for application {message.JobApplicationId}.",
+            null,
+            cancellationToken);
+
+        if (status == ModerationStatus.Approved)
+        {
+            await notificationService.CreateAsync(message.ReceiverUserId, "New approved message", "A Vistaro-moderated message is available.", "ModeratedMessageApproved", cancellationToken);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return ToModeratedMessageResponse(message);
+    }
+
     private async Task<AdminUserResponseDto> ToUserResponseAsync(ApplicationUser user)
     {
         var roles = await userManager.GetRolesAsync(user);
@@ -445,10 +725,70 @@ internal sealed class AdminService(
         StudentFullName = application.StudentProfile.FullName,
         ShopName = application.JobPosting.ShopOwnerProfile.ShopName,
         Status = application.Status,
+        AdminReviewStatus = application.AdminReviewStatus,
+        AdminComment = application.AdminComment,
+        EmployerStatus = application.EmployerStatus,
+        AdminReviewedAt = application.AdminReviewedAt,
+        EmployerReviewedAt = application.EmployerReviewedAt,
+        InterviewRequestedAt = application.InterviewRequestedAt,
+        ContactReleasedAt = application.ContactReleasedAt,
         AppliedAt = application.AppliedAt,
         UpdatedAt = application.UpdatedAt,
         IsActive = application.IsActive
     };
+
+    private static ContactReleaseResponseDto ToContactReleaseResponse(ContactRelease contactRelease) => new()
+    {
+        Id = contactRelease.Id,
+        StudentProfileId = contactRelease.StudentProfileId,
+        ShopOwnerProfileId = contactRelease.ShopOwnerProfileId,
+        JobApplicationId = contactRelease.JobApplicationId,
+        ApprovedByAdminId = contactRelease.ApprovedByAdminId,
+        ReleasedFields = contactRelease.ReleasedFields,
+        Reason = contactRelease.Reason,
+        ApprovedAt = contactRelease.ApprovedAt
+    };
+
+    private static AdminMessageResponseDto ToAdminMessageResponse(ModeratedMessage message) => new()
+    {
+        Id = message.Id,
+        SenderUserId = message.SenderUserId,
+        ReceiverUserId = message.ReceiverUserId,
+        MessageText = message.MessageText,
+        MessageType = MessageType.GeneralMessage,
+        InvitationStatus = InvitationStatus.None,
+        IsRead = message.IsRead,
+        CreatedAt = message.CreatedAt,
+        JobApplicationId = message.JobApplicationId,
+        ModerationStatus = message.ModerationStatus,
+        ReviewedByAdminId = message.ReviewedByAdminId,
+        ReviewedAt = message.ReviewedAt,
+        RejectionReason = message.RejectionReason
+    };
+
+    private static ModeratedMessageResponseDto ToModeratedMessageResponse(ModeratedMessage message) => new()
+    {
+        Id = message.Id,
+        JobApplicationId = message.JobApplicationId,
+        SenderUserId = message.SenderUserId,
+        ReceiverUserId = message.ReceiverUserId,
+        MessageText = message.MessageText,
+        ModerationStatus = message.ModerationStatus,
+        ReviewedByAdminId = message.ReviewedByAdminId,
+        ReviewedAt = message.ReviewedAt,
+        RejectionReason = message.RejectionReason,
+        CreatedAt = message.CreatedAt,
+        IsRead = message.IsRead
+    };
+
+    private IQueryable<JobApplication> ApplicationGraph()
+    {
+        return dbContext.JobApplications
+            .Include(application => application.StudentProfile)
+            .Include(application => application.JobPosting)
+            .ThenInclude(job => job.ShopOwnerProfile)
+            .Include(application => application.ContactReleases);
+    }
 
     private static bool TryParseEnum<T>(string? value, out T result)
         where T : struct
