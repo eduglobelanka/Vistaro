@@ -128,8 +128,26 @@ public sealed class MessageService(
 
     public async Task<MessageResponseDto> MarkReadAsync(string userId, Guid id, CancellationToken cancellationToken)
     {
-        var message = await messageRepository.GetActiveByIdForUserAsync(id, userId, cancellationToken)
-            ?? throw new InvalidOperationException("Message was not found.");
+        var message = await messageRepository.GetActiveByIdForUserAsync(id, userId, cancellationToken);
+        if (message == null)
+        {
+            var moderatedMessage = await jobApplicationRepository.GetModeratedMessageByIdAsync(id, cancellationToken);
+            if (moderatedMessage == null || (moderatedMessage.SenderUserId != userId && moderatedMessage.ReceiverUserId != userId))
+            {
+                throw new InvalidOperationException("Message was not found.");
+            }
+
+            if (moderatedMessage.ReceiverUserId != userId)
+            {
+                throw new InvalidOperationException("Only the receiver can mark a message as read.");
+            }
+
+            moderatedMessage.IsRead = true;
+
+            await jobApplicationRepository.SaveChangesAsync(cancellationToken);
+
+            return ToMessageResponse(moderatedMessage);
+        }
 
         if (message.ReceiverUserId != userId)
         {
