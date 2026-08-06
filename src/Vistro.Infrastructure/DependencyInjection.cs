@@ -97,7 +97,18 @@ public static class DependencyInjection
         services.AddScoped<IJobPostingRepository, JobPostingRepository>();
         services.AddScoped<IJobApplicationRepository, JobApplicationRepository>();
         services.AddScoped<IMessageRepository, MessageRepository>();
-        services.AddScoped<IFileStorageService, LocalFileStorageService>();
+        services.AddScoped<IFileStorageService>(serviceProvider =>
+        {
+            var provider = configuration["FileStorage:Provider"]
+                ?? configuration["FileStorageProvider"];
+
+            if (string.Equals(provider, "AzureBlob", StringComparison.OrdinalIgnoreCase))
+            {
+                return ActivatorUtilities.CreateInstance<AzureBlobFileStorageService>(serviceProvider);
+            }
+
+            return ActivatorUtilities.CreateInstance<LocalFileStorageService>(serviceProvider);
+        });
         services.AddScoped<ISensitiveDataProtector, DataProtectionSensitiveDataProtector>();
 
         return services;

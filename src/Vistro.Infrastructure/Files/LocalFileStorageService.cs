@@ -30,4 +30,13 @@ internal sealed class LocalFileStorageService(IConfiguration configuration) : IF
 
         return new StoredFileResult(fileName, filePath);
     }
+
+    public Task<Stream> GetFileStreamAsync(string filePath, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(filePath))
+        {
+            throw new FileNotFoundException("File not found.", filePath);
+        }
+        return Task.FromResult<Stream>(File.OpenRead(filePath));
+    }
 }

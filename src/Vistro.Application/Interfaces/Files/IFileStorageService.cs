@@ -8,4 +8,6 @@ public interface IFileStorageService
         string contentType,
         Stream content,
         CancellationToken cancellationToken);
+
+    Task<Stream> GetFileStreamAsync(string filePath, CancellationToken cancellationToken);
 }

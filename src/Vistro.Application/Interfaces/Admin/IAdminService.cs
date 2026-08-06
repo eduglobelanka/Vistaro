@@ -19,6 +19,7 @@ public interface IAdminService
     Task<AdminPagedResponseDto<AdminBusinessDocumentResponseDto>> GetBusinessDocumentsAsync(AdminQueryDto query, CancellationToken cancellationToken);
     Task<AdminBusinessDocumentResponseDto> ApproveBusinessDocumentAsync(Guid id, CancellationToken cancellationToken);
     Task<AdminBusinessDocumentResponseDto> RejectBusinessDocumentAsync(Guid id, AdminCommentDto request, CancellationToken cancellationToken);
+    Task<AdminDownloadDocumentResponseDto> DownloadBusinessDocumentAsync(Guid id, CancellationToken cancellationToken);
     Task<AdminPagedResponseDto<AdminJobPostingResponseDto>> GetJobPostingsAsync(AdminQueryDto query, CancellationToken cancellationToken);
     Task<AdminJobPostingResponseDto> ApproveJobPostingAsync(Guid id, CancellationToken cancellationToken);
     Task<AdminJobPostingResponseDto> CloseJobPostingAsync(Guid id, CancellationToken cancellationToken);

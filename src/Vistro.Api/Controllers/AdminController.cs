@@ -93,6 +93,13 @@ public sealed class AdminController(IAdminService adminService) : ControllerBase
         return Ok(ApiResponse<AdminBusinessDocumentResponseDto>.Success(await adminService.RejectBusinessDocumentAsync(id, request, cancellationToken), "Business document rejected."));
     }
 
+    [HttpGet("business-documents/{id:guid}/download")]
+    public async Task<IActionResult> DownloadBusinessDocument(Guid id, CancellationToken cancellationToken)
+    {
+        var file = await adminService.DownloadBusinessDocumentAsync(id, cancellationToken);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
     [HttpGet("job-postings")]
     public async Task<ActionResult<ApiResponse<AdminPagedResponseDto<AdminJobPostingResponseDto>>>> GetJobPostings([FromQuery] AdminQueryDto query, CancellationToken cancellationToken)
     {

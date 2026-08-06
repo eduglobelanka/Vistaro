@@ -11,6 +11,7 @@ using Vistro.Domain.Entities;
 using Vistro.Domain.Enums;
 using Vistro.Infrastructure.Identity;
 using Vistro.Infrastructure.Persistence;
+using Vistro.Application.Interfaces.Files;
 
 namespace Vistro.Infrastructure.Admin;
 
@@ -20,7 +21,8 @@ internal sealed class AdminService(
     IValidator<AdminQueryDto> queryValidator,
     IValidator<AdminCommentDto> commentValidator,
     IAuditLogService auditLogService,
-    INotificationService notificationService)
+    INotificationService notificationService,
+    IFileStorageService fileStorageService)
     : IAdminService
 {
     public async Task<AdminDashboardStatsDto> GetDashboardStatsAsync(CancellationToken cancellationToken)
@@ -192,6 +194,20 @@ internal sealed class AdminService(
     {
         await commentValidator.ValidateAndThrowAsync(request, cancellationToken);
         return await UpdateBusinessDocumentStatusAsync(id, DocumentVerificationStatus.Rejected, request.AdminComment, cancellationToken);
+    }
+
+    public async Task<AdminDownloadDocumentResponseDto> DownloadBusinessDocumentAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var document = await dbContext.BusinessDocuments
+            .FirstOrDefaultAsync(doc => doc.Id == id && doc.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("Business document was not found.");
+
+        var stream = await fileStorageService.GetFileStreamAsync(document.FilePath, cancellationToken);
+
+        return new AdminDownloadDocumentResponseDto(
+            stream,
+            document.ContentType,
+            document.OriginalFileName);
     }
 
     public async Task<AdminPagedResponseDto<AdminJobPostingResponseDto>> GetJobPostingsAsync(AdminQueryDto query, CancellationToken cancellationToken)
